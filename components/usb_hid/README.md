@@ -25,5 +25,7 @@ transfer buffers allocated by `usb_host`.
 The C++ API provides callbacks for the report descriptor and input reports.
 Report callbacks run from the ESPHome loop, and their data pointer is valid only
 for the duration of the callback. `get_report()` and `set_report()` provide
-control transfers for input, output, and feature reports. The current component
-claims one HID interface per configured USB device.
+control transfers for input, output, and feature reports. Each `usb_hid` entry
+claims one HID interface. Multiple entries may target the same VID/PID when they
+select different interface numbers, which is useful for composite devices such
+as Logitech Unifying receivers.

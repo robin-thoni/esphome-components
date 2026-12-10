@@ -68,14 +68,15 @@ def _final_validate(config: list[ConfigType]) -> list[ConfigType]:
         for other in [*usb_host_devices, *usb_uart_devices]:
             if _clients_overlap(hid, other):
                 raise cv.Invalid(
-                    f"usb_hid '{hid[CONF_ID]}' may claim the same device as '{other[CONF_ID]}'; "
-                    "USB devices can only have one host client"
+                    f"usb_hid '{hid[CONF_ID]}' may overlap another USB client '{other[CONF_ID]}'; "
+                    "ensure that it does not claim the same interface"
                 )
+    # ESP-IDF allows separate clients to claim different interfaces on a composite device.
     for index, hid in enumerate(config):
         for other in config[index + 1 :]:
-            if _clients_overlap(hid, other):
+            if _clients_overlap(hid, other) and hid[CONF_INTERFACE] == other[CONF_INTERFACE]:
                 raise cv.Invalid(
-                    f"usb_hid devices '{hid[CONF_ID]}' and '{other[CONF_ID]}' may claim the same USB device"
+                    f"usb_hid devices '{hid[CONF_ID]}' and '{other[CONF_ID]}' may claim the same interface"
                 )
     return config
 
