@@ -10,14 +10,14 @@ from esphome.core import CORE
 DEPENDENCIES = ["pn532"]
 AUTO_LOAD = ["nfc"]
 
-gauss_key_card_ns = cg.esphome_ns.namespace("gauss_key_card")
-GaussKeyCardComponent = gauss_key_card_ns.class_("GaussKeyCardComponent", cg.Component)
-GaussKeyCardKnownTrigger = gauss_key_card_ns.class_(
-    "GaussKeyCardKnownTrigger",
+tesla_key_card_ns = cg.esphome_ns.namespace("tesla_key_card")
+TeslaKeyCardComponent = tesla_key_card_ns.class_("TeslaKeyCardComponent", cg.Component)
+TeslaKeyCardKnownTrigger = tesla_key_card_ns.class_(
+    "TeslaKeyCardKnownTrigger",
     automation.Trigger.template(cg.std_string, cg.std_string, cg.std_string, nfc.NfcTagConstRef),
 )
-GaussKeyCardNewTrigger = gauss_key_card_ns.class_(
-    "GaussKeyCardNewTrigger",
+TeslaKeyCardNewTrigger = tesla_key_card_ns.class_(
+    "TeslaKeyCardNewTrigger",
     automation.Trigger.template(cg.std_string, cg.std_string, nfc.NfcTagConstRef),
 )
 
@@ -50,15 +50,15 @@ KNOWN_CARD_SCHEMA = cv.Schema(
 
 
 _AUTOMATION_SCHEMA = automation.validate_automation(
-    {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(GaussKeyCardKnownTrigger)}
+    {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(TeslaKeyCardKnownTrigger)}
 )
 _NEW_AUTOMATION_SCHEMA = automation.validate_automation(
-    {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(GaussKeyCardNewTrigger)}
+    {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(TeslaKeyCardNewTrigger)}
 )
 
 CONFIG_SCHEMA = cv.Schema(
     {
-        cv.GenerateID(): cv.declare_id(GaussKeyCardComponent),
+        cv.GenerateID(): cv.declare_id(TeslaKeyCardComponent),
         cv.GenerateID(CONF_PN532_ID): cv.use_id(pn532.PN532),
         cv.Optional(CONF_KNOWN_CARDS, default=[]): cv.ensure_list(KNOWN_CARD_SCHEMA),
         cv.Optional(CONF_ON_KNOWN_CARD): _AUTOMATION_SCHEMA,
@@ -69,7 +69,7 @@ CONFIG_SCHEMA = cv.Schema(
 
 async def to_code(config):
     if not CORE.is_esp32:
-        raise cv.Invalid("gauss_key_card authentication currently requires ESP32 PSA crypto support")
+        raise cv.Invalid("tesla_key_card authentication currently requires ESP32 PSA crypto support")
     esp32.require_mbedtls_ecp()
 
     var = cg.new_Pvariable(config[CONF_ID])

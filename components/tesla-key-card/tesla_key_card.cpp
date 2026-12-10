@@ -1,4 +1,4 @@
-#include "gauss_key_card.h"
+#include "tesla_key_card.h"
 #include "esphome/core/log.h"
 
 #include <algorithm>
@@ -7,9 +7,9 @@
 
 #include <psa/crypto.h>
 
-namespace esphome::gauss_key_card {
+namespace esphome::tesla_key_card {
 
-static constexpr char TAG[] = "gauss_key_card";
+static constexpr char TAG[] = "tesla_key_card";
 
 namespace {
 
@@ -54,7 +54,7 @@ struct PsaKey {
 
 }  // namespace
 
-bool GaussKeyCardComponent::transceive_apdu_logged_(const char *description, std::span<const uint8_t> apdu,
+bool TeslaKeyCardComponent::transceive_apdu_logged_(const char *description, std::span<const uint8_t> apdu,
                                                      std::vector<uint8_t> &response, uint32_t timeout_ms) {
   ESP_LOGVV(TAG, "%s APDU TX (%u bytes): %s", description, apdu.size(), bytes_to_hex(apdu.data(), apdu.size()).c_str());
   if (!this->pn532_->transceive_apdu(apdu, response, timeout_ms)) {
@@ -66,7 +66,7 @@ bool GaussKeyCardComponent::transceive_apdu_logged_(const char *description, std
   return true;
 }
 
-bool GaussKeyCardComponent::read_public_key_(std::array<uint8_t, 65> &public_key) {
+bool TeslaKeyCardComponent::read_public_key_(std::array<uint8_t, 65> &public_key) {
   std::vector<uint8_t> apdu(SELECT_HEADER.begin(), SELECT_HEADER.end());
   std::vector<uint8_t> response;
   apdu.insert(apdu.end(), TPK_AID.begin(), TPK_AID.end());
@@ -121,7 +121,7 @@ bool GaussKeyCardComponent::read_public_key_(std::array<uint8_t, 65> &public_key
   return true;
 }
 
-bool GaussKeyCardComponent::authenticate_(const std::array<uint8_t, 65> &card_public_key, const std::string &uid) {
+bool TeslaKeyCardComponent::authenticate_(const std::array<uint8_t, 65> &card_public_key, const std::string &uid) {
   std::array<uint8_t, 16> challenge{};
   std::array<uint8_t, 65> reader_public_key{};
   std::array<uint8_t, 32> shared_secret{};
@@ -303,13 +303,13 @@ cleanup:
   return authenticated;
 }
 
-void GaussKeyCardComponent::on_tag(const std::string &uid, const nfc::NfcTag &tag) {
+void TeslaKeyCardComponent::on_tag(const std::string &uid, const nfc::NfcTag &tag) {
   if (this->pn532_ == nullptr)
     return;
 
   std::array<uint8_t, 65> key_bytes{};
   if (!this->read_public_key_(key_bytes)) {
-    ESP_LOGW("gauss_key_card", "Could not select Gauss/Tesla application or read P-256 public key from UID %s", uid.c_str());
+    ESP_LOGW("tesla_key_card", "Could not select Gauss/Tesla application or read P-256 public key from UID %s", uid.c_str());
     return;
   }
 
@@ -330,4 +330,4 @@ void GaussKeyCardComponent::on_tag(const std::string &uid, const nfc::NfcTag &ta
   }
 }
 
-}  // namespace esphome::gauss_key_card
+}  // namespace esphome::tesla_key_card
