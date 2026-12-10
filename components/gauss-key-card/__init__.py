@@ -12,13 +12,19 @@ AUTO_LOAD = ["nfc"]
 
 gauss_key_card_ns = cg.esphome_ns.namespace("gauss_key_card")
 GaussKeyCardComponent = gauss_key_card_ns.class_("GaussKeyCardComponent", cg.Component)
-GaussKeyCardTrigger = gauss_key_card_ns.class_(
-    "GaussKeyCardTrigger",
+GaussKeyCardKnownTrigger = gauss_key_card_ns.class_(
+    "GaussKeyCardKnownTrigger",
+    automation.Trigger.template(cg.std_string, cg.std_string, cg.std_string, nfc.NfcTagConstRef),
+)
+GaussKeyCardNewTrigger = gauss_key_card_ns.class_(
+    "GaussKeyCardNewTrigger",
     automation.Trigger.template(cg.std_string, cg.std_string, nfc.NfcTagConstRef),
 )
 
 CONF_PN532_ID = "pn532_id"
 CONF_KNOWN_CARDS = "known_cards"
+CONF_NAME = "name"
+CONF_PUBLIC_KEY = "public_key"
 CONF_ON_KNOWN_CARD = "on_known_card"
 CONF_ON_NEW_CARD = "on_new_card"
 
@@ -35,17 +41,28 @@ def validate_public_key(value):
     return digits
 
 
+KNOWN_CARD_SCHEMA = cv.Schema(
+    {
+        cv.Required(CONF_NAME): cv.string,
+        cv.Required(CONF_PUBLIC_KEY): validate_public_key,
+    }
+)
+
+
 _AUTOMATION_SCHEMA = automation.validate_automation(
-    {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(GaussKeyCardTrigger)}
+    {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(GaussKeyCardKnownTrigger)}
+)
+_NEW_AUTOMATION_SCHEMA = automation.validate_automation(
+    {cv.GenerateID(CONF_TRIGGER_ID): cv.declare_id(GaussKeyCardNewTrigger)}
 )
 
 CONFIG_SCHEMA = cv.Schema(
     {
         cv.GenerateID(): cv.declare_id(GaussKeyCardComponent),
         cv.GenerateID(CONF_PN532_ID): cv.use_id(pn532.PN532),
-        cv.Optional(CONF_KNOWN_CARDS, default=[]): cv.ensure_list(validate_public_key),
+        cv.Optional(CONF_KNOWN_CARDS, default=[]): cv.ensure_list(KNOWN_CARD_SCHEMA),
         cv.Optional(CONF_ON_KNOWN_CARD): _AUTOMATION_SCHEMA,
-        cv.Optional(CONF_ON_NEW_CARD): _AUTOMATION_SCHEMA,
+        cv.Optional(CONF_ON_NEW_CARD): _NEW_AUTOMATION_SCHEMA,
     }
 ).extend(cv.COMPONENT_SCHEMA)
 
@@ -67,15 +84,15 @@ async def to_code(config):
             )
         )
     )
-    for public_key in config[CONF_KNOWN_CARDS]:
-        cg.add(var.add_known_card(public_key))
+    for card in config[CONF_KNOWN_CARDS]:
+        cg.add(var.add_known_card(card[CONF_PUBLIC_KEY], card[CONF_NAME]))
     if CONF_ON_KNOWN_CARD in config:
         for conf in config[CONF_ON_KNOWN_CARD]:
             trigger = cg.new_Pvariable(conf[CONF_TRIGGER_ID])
             cg.add(var.register_known_trigger(trigger))
             await automation.build_automation(
                 trigger,
-                [(cg.std_string, "uid"), (cg.std_string, "public_key"), (nfc.NfcTagConstRef, "tag")],
+                [(cg.std_string, "uid"), (cg.std_string, "public_key"), (cg.std_string, "name"), (nfc.NfcTagConstRef, "tag")],
                 conf,
             )
     if CONF_ON_NEW_CARD in config:

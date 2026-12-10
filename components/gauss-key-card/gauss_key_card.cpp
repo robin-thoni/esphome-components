@@ -319,11 +319,15 @@ void GaussKeyCardComponent::on_tag(const std::string &uid, const nfc::NfcTag &ta
 
   const std::string public_key = bytes_to_hex(key_bytes.data(), key_bytes.size());
 
-  const bool known = std::find(this->known_cards_.begin(), this->known_cards_.end(), public_key) !=
-                     this->known_cards_.end();
-  auto &triggers = known ? this->known_triggers_ : this->new_triggers_;
-  for (auto *trigger : triggers)
-    trigger->trigger(uid, public_key, tag);
+  const auto known_card = std::find_if(this->known_cards_.begin(), this->known_cards_.end(),
+                                       [&public_key](const auto &card) { return card.first == public_key; });
+  if (known_card != this->known_cards_.end()) {
+    for (auto *trigger : this->known_triggers_)
+      trigger->trigger(uid, public_key, known_card->second, tag);
+  } else {
+    for (auto *trigger : this->new_triggers_)
+      trigger->trigger(uid, public_key, tag);
+  }
 }
 
 }  // namespace esphome::gauss_key_card
