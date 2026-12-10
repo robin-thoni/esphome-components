@@ -12,23 +12,22 @@
 
 namespace esphome::usb_hid_keyboard {
 
+class USBHIDKeyTrigger final : public Trigger<uint8_t> {};
+class USBHIDMediaKeyTrigger final : public Trigger<uint16_t> {};
+
 /// Fires with the USB HID keyboard usage ID when a key transitions to pressed.
 class USBHIDKeyboardComponent final : public Component, public Parented<usb_hid::USBHIDComponent> {
  public:
   void setup() override;
   void dump_config() override;
 
-  template<typename F> void add_on_key_press_callback(F &&callback) {
-    this->key_press_callbacks_.add(std::forward<F>(callback));
+  void register_key_press_trigger(USBHIDKeyTrigger *trigger) { this->register_key_trigger_(trigger, true); }
+  void register_key_release_trigger(USBHIDKeyTrigger *trigger) { this->register_key_trigger_(trigger, false); }
+  void register_media_key_press_trigger(USBHIDMediaKeyTrigger *trigger) {
+    this->register_media_key_trigger_(trigger, true);
   }
-  template<typename F> void add_on_key_release_callback(F &&callback) {
-    this->key_release_callbacks_.add(std::forward<F>(callback));
-  }
-  template<typename F> void add_on_media_key_press_callback(F &&callback) {
-    this->media_key_press_callbacks_.add(std::forward<F>(callback));
-  }
-  template<typename F> void add_on_media_key_release_callback(F &&callback) {
-    this->media_key_release_callbacks_.add(std::forward<F>(callback));
+  void register_media_key_release_trigger(USBHIDMediaKeyTrigger *trigger) {
+    this->register_media_key_trigger_(trigger, false);
   }
   template<typename F> void add_on_key_state_callback(F &&callback) {
     this->key_state_callbacks_.add(std::forward<F>(callback));
@@ -39,6 +38,9 @@ class USBHIDKeyboardComponent final : public Component, public Parented<usb_hid:
   void process_input_report(const uint8_t *data, size_t length);
 
  protected:
+  void register_key_trigger_(USBHIDKeyTrigger *trigger, bool pressed);
+  void register_media_key_trigger_(USBHIDMediaKeyTrigger *trigger, bool pressed);
+
   struct ConsumerInputField {
     std::array<uint16_t, 16> usages{};
     uint16_t bit_offset{0};
@@ -60,10 +62,6 @@ class USBHIDKeyboardComponent final : public Component, public Parented<usb_hid:
   bool is_keyboard_report_(uint8_t report_id) const;
   bool is_consumer_report_(uint8_t report_id) const;
 
-  LazyCallbackManager<void(uint8_t)> key_press_callbacks_{};
-  LazyCallbackManager<void(uint8_t)> key_release_callbacks_{};
-  LazyCallbackManager<void(uint16_t)> media_key_press_callbacks_{};
-  LazyCallbackManager<void(uint16_t)> media_key_release_callbacks_{};
   LazyCallbackManager<void(uint32_t, bool)> key_state_callbacks_{};
   std::vector<ConsumerInputField> consumer_input_fields_{};
   std::array<ActiveConsumerKey, 32> previous_consumer_keys_{};

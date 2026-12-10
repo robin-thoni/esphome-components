@@ -26,6 +26,20 @@ void USBHIDKeyboardComponent::setup() {
   });
 }
 
+void USBHIDKeyboardComponent::register_key_trigger_(USBHIDKeyTrigger *trigger, bool pressed) {
+  this->add_on_key_state_callback([trigger, pressed](uint32_t key_id, bool key_pressed) {
+    if ((key_id >> HID_USAGE_PAGE_SHIFT) == HID_USAGE_PAGE_KEYBOARD && key_pressed == pressed)
+      trigger->trigger(static_cast<uint8_t>(key_id));
+  });
+}
+
+void USBHIDKeyboardComponent::register_media_key_trigger_(USBHIDMediaKeyTrigger *trigger, bool pressed) {
+  this->add_on_key_state_callback([trigger, pressed](uint32_t key_id, bool key_pressed) {
+    if ((key_id >> HID_USAGE_PAGE_SHIFT) == HID_USAGE_PAGE_CONSUMER && key_pressed == pressed)
+      trigger->trigger(static_cast<uint16_t>(key_id));
+  });
+}
+
 void USBHIDKeyboardComponent::dump_config() {
   ESP_LOGCONFIG(TAG, "USB HID Keyboard\n  Parent: %s\n  Consumer fields: %zu",
                 this->parent_->is_connected() ? "connected" : "disconnected", this->consumer_input_fields_.size());
@@ -237,10 +251,8 @@ void USBHIDKeyboardComponent::process_keyboard_report_(const uint8_t *report, si
 
   for (size_t key = 0; key < current_keys.size(); key++) {
     if (current_keys[key] && !this->previous_keys_[key]) {
-      this->key_press_callbacks_.call(static_cast<uint8_t>(key));
       this->key_state_callbacks_.call((HID_USAGE_PAGE_KEYBOARD << HID_USAGE_PAGE_SHIFT) | key, true);
     } else if (!current_keys[key] && this->previous_keys_[key]) {
-      this->key_release_callbacks_.call(static_cast<uint8_t>(key));
       this->key_state_callbacks_.call((HID_USAGE_PAGE_KEYBOARD << HID_USAGE_PAGE_SHIFT) | key, false);
     }
   }
@@ -299,7 +311,6 @@ void USBHIDKeyboardComponent::process_consumer_report_(uint8_t report_id, const 
     for (size_t index = 0; index < current_count; index++)
       still_pressed = still_pressed || current_usages[index] == previous.usage;
     if (!still_pressed) {
-      this->media_key_release_callbacks_.call(previous.usage);
       this->key_state_callbacks_.call((HID_USAGE_PAGE_CONSUMER << HID_USAGE_PAGE_SHIFT) | previous.usage, false);
     }
   }
@@ -318,7 +329,6 @@ void USBHIDKeyboardComponent::process_consumer_report_(uint8_t report_id, const 
       was_pressed = was_pressed || (previous.report_id == report_id && previous.usage == usage);
     }
     if (!was_pressed) {
-      this->media_key_press_callbacks_.call(usage);
       this->key_state_callbacks_.call((HID_USAGE_PAGE_CONSUMER << HID_USAGE_PAGE_SHIFT) | usage, true);
     }
     if (next_count < next_keys.size())
