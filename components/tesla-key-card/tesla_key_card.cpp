@@ -72,15 +72,17 @@ bool TeslaKeyCardComponent::read_public_key_(std::array<uint8_t, 65> &public_key
   apdu.insert(apdu.end(), TPK_AID.begin(), TPK_AID.end());
   bool selected = this->transceive_apdu_logged_("SELECT TPK AID", apdu, response);
   if (!selected) {
-    ESP_LOGD(TAG, "SELECT TPK AID transport failed; trying Tesla Key Card AID");
-  } else if (!sw_is_success(response)) {
+    ESP_LOGW(TAG, "SELECT TPK AID failed at PN532 transport");
+    return false;
+  }
+  if (!sw_is_success(response)) {
     if (response.size() >= 2)
       ESP_LOGD(TAG, "SELECT TPK AID returned SW=%02X%02X; trying Tesla Key Card AID",
                response[response.size() - 2], response.back());
     else
       ESP_LOGD(TAG, "SELECT TPK AID returned a truncated response; trying Tesla Key Card AID");
   }
-  if (!selected || !sw_is_success(response)) {
+  if (!sw_is_success(response)) {
     apdu.assign(SELECT_HEADER.begin(), SELECT_HEADER.end());
     apdu.insert(apdu.end(), TKC_AID.begin(), TKC_AID.end());
     selected = this->transceive_apdu_logged_("SELECT Tesla Key Card AID", apdu, response);

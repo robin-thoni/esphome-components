@@ -31,7 +31,7 @@ class TeslaKeyCardComponent : public Component {
   bool read_public_key_(std::array<uint8_t, 65> &public_key);
   bool authenticate_(const std::array<uint8_t, 65> &card_public_key, const std::string &uid);
   bool transceive_apdu_logged_(const char *description, std::span<const uint8_t> apdu,
-                               std::vector<uint8_t> &response, uint32_t timeout_ms = 100);
+                               std::vector<uint8_t> &response, uint32_t timeout_ms = 500);
 
   pn532::PN532 *pn532_{nullptr};
   std::vector<std::pair<std::string, std::string>> known_cards_;
