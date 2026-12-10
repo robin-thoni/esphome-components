@@ -224,14 +224,29 @@ void USBHIDComponent::on_input_transfer_(const usb_host::TransferStatus &status)
 }
 
 bool USBHIDComponent::set_report(uint8_t report_type, uint8_t report_id, const uint8_t *data, size_t length) {
-  if (!this->is_connected() || (report_type != 2 && report_type != 3) ||
-      length > usb_host::USB_MAX_PACKET_SIZE - usb_host::SETUP_PACKET_SIZE)
+  if (!this->is_connected() || (report_type != 2 && report_type != 3))
     return false;
   if (length > 0 && data == nullptr)
     return false;
   std::vector<uint8_t> payload;
   if (length > 0)
     payload.assign(data, data + length);
+  if (report_type == 2 && this->out_endpoint_ != nullptr) {
+    if (report_id != 0)
+      payload.insert(payload.begin(), report_id);
+    const uint16_t max_packet_size = std::min<uint16_t>(this->out_endpoint_->wMaxPacketSize,
+                                                        usb_host::USB_MAX_PACKET_SIZE);
+    if (payload.size() > max_packet_size)
+      return false;
+    return this->transfer_out(this->out_endpoint_->bEndpointAddress,
+                              [](const usb_host::TransferStatus &status) {
+                                if (!status.success)
+                                  ESP_LOGW(TAG, "HID interrupt OUT report failed");
+                              },
+                              payload.data(), static_cast<uint16_t>(payload.size()));
+  }
+  if (length > usb_host::USB_MAX_PACKET_SIZE - usb_host::SETUP_PACKET_SIZE)
+    return false;
   return this->control_transfer(HID_REQUEST_TYPE_CLASS_INTERFACE_OUT, HID_SET_REPORT,
                                 static_cast<uint16_t>((report_type << 8) | report_id), this->interface_number_,
                                 [](const usb_host::TransferStatus &status) {

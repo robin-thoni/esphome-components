@@ -54,7 +54,8 @@ class USBHIDComponent final : public usb_host::USBClient {
     this->input_report_callbacks_.add(std::forward<F>(callback));
   }
 
-  /// Send a HID output or feature report using SET_REPORT. report_type is 2 (output) or 3 (feature).
+  /// Send an output report through Interrupt OUT when declared, or SET_REPORT otherwise. Features use SET_REPORT.
+  /// report_type is 2 (output) or 3 (feature).
   bool set_report(uint8_t report_type, uint8_t report_id, const uint8_t *data, size_t length);
   /// Request an input, output, or feature report. The callback runs from the ESPHome loop.
   bool get_report(uint8_t report_type, uint8_t report_id, size_t max_length,

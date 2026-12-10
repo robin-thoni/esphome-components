@@ -2,7 +2,8 @@
 
 Generic USB HID host support built on ESPHome's `usb_host` component. It
 selects one HID interface, reads its report descriptor, streams interrupt input
-reports, and supports HID `GET_REPORT` and `SET_REPORT` control requests. It
+reports, and supports HID `GET_REPORT` and `SET_REPORT` requests. Output reports
+use the interface's Interrupt OUT endpoint when present. It
 does not interpret usages; keyboard and UPS components should decode the
 report descriptor and reports for their device class.
 
@@ -24,8 +25,8 @@ transfer buffers allocated by `usb_host`.
 
 The C++ API provides callbacks for the report descriptor and input reports.
 Report callbacks run from the ESPHome loop, and their data pointer is valid only
-for the duration of the callback. `get_report()` and `set_report()` provide
-control transfers for input, output, and feature reports. Each `usb_hid` entry
-claims one HID interface. Multiple entries may target the same VID/PID when they
-select different interface numbers, which is useful for composite devices such
-as Logitech Unifying receivers.
+for the duration of the callback. `get_report()` supports input, output, and
+feature control requests; `set_report()` sends output or feature reports. Each
+`usb_hid` entry claims one HID interface. Multiple entries may target the same
+VID/PID when they select different interface numbers, which is useful for
+composite devices such as Logitech Unifying receivers.
