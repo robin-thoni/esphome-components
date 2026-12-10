@@ -14,6 +14,14 @@ Binary sensors can track a key's pressed state. `key` uses a page-qualified HID
 usage ID encoded as `(usage_page << 16) | usage`: keyboard A is `0x00070004`,
 Left Shift is `0x000700E1`, and Consumer Control Play/Pause is `0x000C00CD`.
 
+Standard keyboard indicator outputs can be controlled as on/off lights. Each
+light shares the keyboard's output report, so changing one indicator preserves
+the requested state of the others. Supported indicators are `num_lock`,
+`caps_lock`, `scroll_lock`, `compose`, and `kana`; the selected indicator must
+be present in the keyboard's HID output report descriptor. These lights control
+the keyboard outputs; they do not track lock state maintained by another host
+or automatically toggle when the corresponding key is pressed.
+
 ```yaml
 usb_hid:
   - id: keyboard_hid
@@ -56,4 +64,14 @@ binary_sensor:
     usb_hid_keyboard_id: keyboard_media
     key: 0x000C00CD
     name: "Play/Pause pressed"
+
+light:
+  - platform: usb_hid_keyboard
+    usb_hid_keyboard_id: keyboard
+    indicator: caps_lock
+    name: "Keyboard Caps Lock indicator"
+  - platform: usb_hid_keyboard
+    usb_hid_keyboard_id: keyboard
+    indicator: num_lock
+    name: "Keyboard Num Lock indicator"
 ```

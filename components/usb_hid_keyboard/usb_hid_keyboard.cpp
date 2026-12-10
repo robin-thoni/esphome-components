@@ -6,6 +6,7 @@ namespace esphome::usb_hid_keyboard {
 
 static constexpr uint16_t HID_USAGE_PAGE_KEYBOARD = 0x07;
 static constexpr uint16_t HID_USAGE_PAGE_CONSUMER = 0x0C;
+static constexpr uint16_t HID_USAGE_PAGE_LED = 0x08;
 static constexpr uint32_t HID_USAGE_PAGE_SHIFT = 16;
 static constexpr uint8_t HID_MAIN_ITEM_INPUT = 8;
 static constexpr uint8_t HID_MAIN_ITEM_OUTPUT = 9;
@@ -13,6 +14,7 @@ static constexpr uint8_t HID_MAIN_ITEM_FEATURE = 11;
 static constexpr size_t BOOT_KEYBOARD_REPORT_SIZE = 8;
 static constexpr size_t MAX_MEDIA_KEYS_PER_REPORT = 32;
 static constexpr size_t MAX_CONSUMER_INPUT_FIELDS = 32;
+static constexpr size_t MAX_INDICATOR_OUTPUT_FIELDS = 32;
 
 ESPHOME_LOG_TAG(TAG, "usb_hid_keyboard");
 
@@ -24,6 +26,89 @@ void USBHIDKeyboardComponent::setup() {
   parent->add_input_report_callback([this](const uint8_t *data, size_t length) {
     this->process_input_report(data, length);
   });
+  parent->add_on_connection_callback([this](bool connected) {
+    if (!connected) {
+      this->indicator_descriptor_ready_ = false;
+      for (uint8_t usage = 1; usage <= 5; usage++)
+        this->indicator_update_pending_ = this->indicator_update_pending_ || this->indicator_state_known_[usage];
+      return;
+    }
+    this->indicator_update_pending_ = true;
+    this->write_indicator_reports_();
+  });
+}
+
+void USBHIDKeyboardComponent::set_indicator_state(uint8_t usage, bool on) {
+  if (usage < 1 || usage > 5)
+    return;
+  this->indicator_states_[usage] = on;
+  this->indicator_state_known_[usage] = true;
+  this->indicator_update_pending_ = true;
+  this->write_indicator_reports_();
+}
+
+bool USBHIDKeyboardComponent::has_indicator_field_(uint8_t usage) const {
+  for (const auto &field : this->indicator_output_fields_) {
+    if (field.usage == usage)
+      return true;
+  }
+  return false;
+}
+
+void USBHIDKeyboardComponent::write_indicator_reports_() {
+  if (!this->indicator_update_pending_ || !this->indicator_descriptor_ready_ || !this->parent_->is_connected())
+    return;
+
+  bool has_requested_indicator = false;
+  for (uint8_t usage = 1; usage <= 5; usage++) {
+    if (!this->indicator_state_known_[usage])
+      continue;
+    has_requested_indicator = true;
+    if (!this->has_indicator_field_(usage) && !this->indicator_warning_logged_[usage]) {
+      ESP_LOGW(TAG, "Keyboard does not advertise standard indicator usage 0x%02X", usage);
+      this->indicator_warning_logged_[usage] = true;
+    }
+  }
+  if (!has_requested_indicator) {
+    this->indicator_update_pending_ = false;
+    return;
+  }
+
+  bool all_reports_submitted = true;
+  for (uint16_t report_id = 0; report_id < this->output_report_bit_lengths_.size(); report_id++) {
+    const uint16_t bit_length = this->output_report_bit_lengths_[report_id];
+    if (bit_length == 0)
+      continue;
+    bool has_requested_field = false;
+    for (const auto &field : this->indicator_output_fields_) {
+      if (field.report_id == report_id && this->indicator_state_known_[field.usage])
+        has_requested_field = true;
+    }
+    if (!has_requested_field)
+      continue;
+    if (bit_length > usb_host::USB_MAX_PACKET_SIZE * 8) {
+      ESP_LOGW(TAG, "Indicator report ID %u exceeds the USB report buffer", report_id);
+      continue;
+    }
+    if (this->output_report_has_unsupported_fields_[report_id]) {
+      ESP_LOGW(TAG, "Indicator report ID %u contains other output fields; leaving it unchanged", report_id);
+      continue;
+    }
+
+    std::array<uint8_t, usb_host::USB_MAX_PACKET_SIZE> report{};
+    for (const auto &field : this->indicator_output_fields_) {
+      if (field.report_id != report_id || !this->indicator_states_[field.usage])
+        continue;
+      for (uint16_t bit = 0; bit < field.report_size; bit++) {
+        const size_t report_bit = field.bit_offset + bit;
+        report[report_bit / 8] |= static_cast<uint8_t>(1U << (report_bit % 8));
+      }
+    }
+    const size_t report_length = (bit_length + 7) / 8;
+    if (!this->parent_->set_report(2, report_id, report.data(), report_length))
+      all_reports_submitted = false;
+  }
+  this->indicator_update_pending_ = !all_reports_submitted;
 }
 
 void USBHIDKeyboardComponent::register_key_trigger_(USBHIDKeyTrigger *trigger, bool pressed) {
@@ -58,6 +143,10 @@ void USBHIDKeyboardComponent::process_report_descriptor(const uint8_t *data, siz
   this->previous_keys_.fill(false);
   this->previous_consumer_key_count_ = 0;
   this->consumer_input_fields_.clear();
+  this->indicator_output_fields_.clear();
+  this->output_report_bit_lengths_.fill(0);
+  this->output_report_has_unsupported_fields_.fill(false);
+  this->indicator_descriptor_ready_ = false;
   std::array<uint16_t, 256> report_bit_offsets{};
   std::array<uint16_t, 16> local_usages{};
   uint8_t local_usage_count = 0;
@@ -176,6 +265,39 @@ void USBHIDKeyboardComponent::process_report_descriptor(const uint8_t *data, siz
       const uint64_t input_bits = static_cast<uint64_t>(global.report_size) * global.report_count;
       if (input_bits <= UINT16_MAX && report_bit_offsets[report_id] <= UINT16_MAX - input_bits)
         report_bit_offsets[report_id] += static_cast<uint16_t>(input_bits);
+    } else if (item_tag == HID_MAIN_ITEM_OUTPUT) {
+      const uint8_t report_id = global.report_id;
+      const uint64_t output_bits = static_cast<uint64_t>(global.report_size) * global.report_count;
+      const uint64_t output_bit_offset = this->output_report_bit_lengths_[report_id];
+      const bool output_fits = output_bit_offset + output_bits <= usb_host::USB_MAX_PACKET_SIZE * 8;
+      if ((value & 0x01) == 0 && global.report_size > 0 && global.report_count > 0) {
+        if (output_fits && global.usage_page == HID_USAGE_PAGE_LED && (value & 0x02) != 0 && global.report_size <= 32 &&
+            global.report_count <= UINT16_MAX &&
+            static_cast<size_t>(this->indicator_output_fields_.size()) < MAX_INDICATOR_OUTPUT_FIELDS) {
+          for (uint32_t element = 0; element < global.report_count; element++) {
+            uint16_t usage = 0;
+            if (element < local_usage_count) {
+              usage = local_usages[element];
+            } else if (local_usage_max >= local_usage_min) {
+              const uint32_t ranged_usage = static_cast<uint32_t>(local_usage_min) + element;
+              if (ranged_usage <= local_usage_max)
+                usage = static_cast<uint16_t>(ranged_usage);
+            }
+            if (usage >= 1 && usage <= 5) {
+              this->indicator_output_fields_.push_back(
+                  {static_cast<uint16_t>(this->output_report_bit_lengths_[report_id] +
+                                         element * global.report_size),
+                   static_cast<uint16_t>(global.report_size), static_cast<uint8_t>(usage), report_id});
+            } else {
+              this->output_report_has_unsupported_fields_[report_id] = true;
+            }
+          }
+        } else if ((value & 0x01) == 0) {
+          this->output_report_has_unsupported_fields_[report_id] = true;
+        }
+      }
+      if (output_bits <= UINT16_MAX && this->output_report_bit_lengths_[report_id] <= UINT16_MAX - output_bits)
+        this->output_report_bit_lengths_[report_id] += static_cast<uint16_t>(output_bits);
     }
 
     // Local usages apply to one main item only, including collections.
@@ -186,6 +308,10 @@ void USBHIDKeyboardComponent::process_report_descriptor(const uint8_t *data, siz
 
   if (this->key_report_id_count_ == 0 && this->consumer_input_fields_.empty())
     ESP_LOGW(TAG, "Report descriptor has no keyboard or consumer-control input fields");
+  this->indicator_descriptor_ready_ = true;
+  for (uint8_t usage = 1; usage <= 5; usage++)
+    this->indicator_update_pending_ = this->indicator_update_pending_ || this->indicator_state_known_[usage];
+  this->write_indicator_reports_();
   ESP_LOGD(TAG, "HID keyboard descriptor parsed: report IDs=%u, keyboard IDs=%u, consumer fields=%zu",
            this->has_report_ids_, this->key_report_id_count_, this->consumer_input_fields_.size());
 }
