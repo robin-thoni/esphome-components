@@ -117,8 +117,11 @@ void USBHIDKeyboardComponent::process_input_report(const uint8_t *data, size_t l
   }
 
   for (size_t key = 0; key < current_keys.size(); key++) {
-    if (current_keys[key] && !this->previous_keys_[key])
-      this->key_callbacks_.call(static_cast<uint8_t>(key));
+    if (current_keys[key] && !this->previous_keys_[key]) {
+      this->key_press_callbacks_.call(static_cast<uint8_t>(key));
+    } else if (!current_keys[key] && this->previous_keys_[key]) {
+      this->key_release_callbacks_.call(static_cast<uint8_t>(key));
+    }
   }
   this->previous_keys_ = current_keys;
 }

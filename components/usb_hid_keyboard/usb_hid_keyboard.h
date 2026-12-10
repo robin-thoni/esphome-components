@@ -4,7 +4,6 @@
 #include "esphome/core/automation.h"
 #include "esphome/core/component.h"
 #include "esphome/core/helpers.h"
-#include "esphome/core/helpers.h"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -18,8 +17,11 @@ class USBHIDKeyboardComponent final : public Component, public Parented<usb_hid:
   void setup() override;
   void dump_config() override;
 
-  template<typename F> void add_on_key_callback(F &&callback) {
-    this->key_callbacks_.add(std::forward<F>(callback));
+  template<typename F> void add_on_key_press_callback(F &&callback) {
+    this->key_press_callbacks_.add(std::forward<F>(callback));
+  }
+  template<typename F> void add_on_key_release_callback(F &&callback) {
+    this->key_release_callbacks_.add(std::forward<F>(callback));
   }
 
   /// Report callbacks are invoked from the ESPHome loop, so parsing is safe here.
@@ -27,7 +29,8 @@ class USBHIDKeyboardComponent final : public Component, public Parented<usb_hid:
   void process_input_report(const uint8_t *data, size_t length);
 
  protected:
-  LazyCallbackManager<void(uint8_t)> key_callbacks_{};
+  LazyCallbackManager<void(uint8_t)> key_press_callbacks_{};
+  LazyCallbackManager<void(uint8_t)> key_release_callbacks_{};
   std::array<uint8_t, 16> key_report_ids_{};
   std::array<bool, 256> previous_keys_{};
   uint8_t key_report_id_count_{0};
