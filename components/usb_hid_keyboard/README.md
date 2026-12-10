@@ -10,6 +10,10 @@ through `on_media_key_press` / `on_media_key_release` with the Consumer usage ID
 Increment `0x00E9`, and Volume Decrement `0x00EA`. Non-boot keyboard layouts
 such as NKRO are not decoded yet.
 
+Binary sensors can track a key's pressed state. `key` uses a page-qualified HID
+usage ID encoded as `(usage_page << 16) | usage`: keyboard A is `0x00070004`,
+Left Shift is `0x000700E1`, and Consumer Control Play/Pause is `0x000C00CD`.
+
 ```yaml
 usb_hid:
   - id: keyboard_hid
@@ -42,4 +46,14 @@ usb_hid_keyboard:
       - logger.log:
           format: "HID media key released: 0x%04X"
           args: [key]
+
+binary_sensor:
+  - platform: usb_hid_keyboard
+    usb_hid_keyboard_id: keyboard
+    key: 0x00070004
+    name: "Keyboard A pressed"
+  - platform: usb_hid_keyboard
+    usb_hid_keyboard_id: keyboard_media
+    key: 0x000C00CD
+    name: "Play/Pause pressed"
 ```

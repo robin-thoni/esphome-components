@@ -6,6 +6,7 @@ namespace esphome::usb_hid_keyboard {
 
 static constexpr uint16_t HID_USAGE_PAGE_KEYBOARD = 0x07;
 static constexpr uint16_t HID_USAGE_PAGE_CONSUMER = 0x0C;
+static constexpr uint32_t HID_USAGE_PAGE_SHIFT = 16;
 static constexpr uint8_t HID_MAIN_ITEM_INPUT = 8;
 static constexpr uint8_t HID_MAIN_ITEM_OUTPUT = 9;
 static constexpr uint8_t HID_MAIN_ITEM_FEATURE = 11;
@@ -237,8 +238,10 @@ void USBHIDKeyboardComponent::process_keyboard_report_(const uint8_t *report, si
   for (size_t key = 0; key < current_keys.size(); key++) {
     if (current_keys[key] && !this->previous_keys_[key]) {
       this->key_press_callbacks_.call(static_cast<uint8_t>(key));
+      this->key_state_callbacks_.call((HID_USAGE_PAGE_KEYBOARD << HID_USAGE_PAGE_SHIFT) | key, true);
     } else if (!current_keys[key] && this->previous_keys_[key]) {
       this->key_release_callbacks_.call(static_cast<uint8_t>(key));
+      this->key_state_callbacks_.call((HID_USAGE_PAGE_KEYBOARD << HID_USAGE_PAGE_SHIFT) | key, false);
     }
   }
   this->previous_keys_ = current_keys;
@@ -295,8 +298,10 @@ void USBHIDKeyboardComponent::process_consumer_report_(uint8_t report_id, const 
     bool still_pressed = false;
     for (size_t index = 0; index < current_count; index++)
       still_pressed = still_pressed || current_usages[index] == previous.usage;
-    if (!still_pressed)
+    if (!still_pressed) {
       this->media_key_release_callbacks_.call(previous.usage);
+      this->key_state_callbacks_.call((HID_USAGE_PAGE_CONSUMER << HID_USAGE_PAGE_SHIFT) | previous.usage, false);
+    }
   }
 
   std::array<ActiveConsumerKey, MAX_MEDIA_KEYS_PER_REPORT> next_keys{};
@@ -312,8 +317,10 @@ void USBHIDKeyboardComponent::process_consumer_report_(uint8_t report_id, const 
       const auto &previous = this->previous_consumer_keys_[index];
       was_pressed = was_pressed || (previous.report_id == report_id && previous.usage == usage);
     }
-    if (!was_pressed)
+    if (!was_pressed) {
       this->media_key_press_callbacks_.call(usage);
+      this->key_state_callbacks_.call((HID_USAGE_PAGE_CONSUMER << HID_USAGE_PAGE_SHIFT) | usage, true);
+    }
     if (next_count < next_keys.size())
       next_keys[next_count++] = {usage, report_id};
   }

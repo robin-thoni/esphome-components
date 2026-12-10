@@ -30,6 +30,9 @@ class USBHIDKeyboardComponent final : public Component, public Parented<usb_hid:
   template<typename F> void add_on_media_key_release_callback(F &&callback) {
     this->media_key_release_callbacks_.add(std::forward<F>(callback));
   }
+  template<typename F> void add_on_key_state_callback(F &&callback) {
+    this->key_state_callbacks_.add(std::forward<F>(callback));
+  }
 
   /// Report callbacks are invoked from the ESPHome loop, so parsing is safe here.
   void process_report_descriptor(const uint8_t *data, size_t length);
@@ -61,6 +64,7 @@ class USBHIDKeyboardComponent final : public Component, public Parented<usb_hid:
   LazyCallbackManager<void(uint8_t)> key_release_callbacks_{};
   LazyCallbackManager<void(uint16_t)> media_key_press_callbacks_{};
   LazyCallbackManager<void(uint16_t)> media_key_release_callbacks_{};
+  LazyCallbackManager<void(uint32_t, bool)> key_state_callbacks_{};
   std::vector<ConsumerInputField> consumer_input_fields_{};
   std::array<ActiveConsumerKey, 32> previous_consumer_keys_{};
   std::array<uint8_t, 16> key_report_ids_{};
