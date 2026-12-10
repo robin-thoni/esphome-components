@@ -13,6 +13,8 @@ DOMAIN = "usb_hid_keyboard"
 CONF_USB_HID_ID = "usb_hid_id"
 CONF_ON_KEY_PRESS = "on_key_press"
 CONF_ON_KEY_RELEASE = "on_key_release"
+CONF_ON_MEDIA_KEY_PRESS = "on_media_key_press"
+CONF_ON_MEDIA_KEY_RELEASE = "on_media_key_release"
 
 usb_hid_keyboard_ns = cg.esphome_ns.namespace("usb_hid_keyboard")
 USBHIDKeyboardComponent = usb_hid_keyboard_ns.class_(
@@ -26,6 +28,8 @@ CONFIG_SCHEMA = cv.ensure_list(
             cv.Required(CONF_USB_HID_ID): cv.use_id(USBHIDComponent),
             cv.Optional(CONF_ON_KEY_PRESS): automation.validate_automation({}),
             cv.Optional(CONF_ON_KEY_RELEASE): automation.validate_automation({}),
+            cv.Optional(CONF_ON_MEDIA_KEY_PRESS): automation.validate_automation({}),
+            cv.Optional(CONF_ON_MEDIA_KEY_RELEASE): automation.validate_automation({}),
         }
     )
 )
@@ -44,4 +48,12 @@ async def to_code(config: list[ConfigType]) -> None:
         for automation_config in device.get(CONF_ON_KEY_RELEASE, []):
             await automation.build_callback_automation(
                 var, "add_on_key_release_callback", [(cg.uint8, "key")], automation_config
+            )
+        for automation_config in device.get(CONF_ON_MEDIA_KEY_PRESS, []):
+            await automation.build_callback_automation(
+                var, "add_on_media_key_press_callback", [(cg.uint16, "key")], automation_config
+            )
+        for automation_config in device.get(CONF_ON_MEDIA_KEY_RELEASE, []):
+            await automation.build_callback_automation(
+                var, "add_on_media_key_release_callback", [(cg.uint16, "key")], automation_config
             )
