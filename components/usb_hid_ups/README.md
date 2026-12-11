@@ -1,0 +1,49 @@
+# usb_hid_ups
+
+The `usb_hid_ups` hub gathers data from a USB HID UPS through `usb_hid` and
+`usb_host`. It decodes input reports as they arrive and polls feature reports
+using the hub's `update_interval` (five seconds by default). Sensor platforms
+attach to the hub, which keeps USB report decoding shared as more UPS sensors
+are added.
+
+The sensor platform exposes UPS values decoded by the shared hub. Some UPS
+models provide measurements through feature reports, so the hub polls them at
+its configured interval.
+
+```yaml
+usb_host:
+  max_packet_size: 512
+
+usb_hid:
+  - id: ups_hid
+    vid: 0x1234
+    pid: 0x5678
+
+usb_hid_ups:
+  - id: ups
+    usb_hid_id: ups_hid
+    update_interval: 5s
+
+sensor:
+  - platform: usb_hid_ups
+    type: battery_percentage
+    name: UPS Battery Percentage
+    usb_hid_ups_id: ups
+  - platform: usb_hid_ups
+    type: input_voltage
+    name: UPS Input Voltage
+    usb_hid_ups_id: ups
+```
+
+The battery sensor reads Battery System `RemainingCapacity` (usage page `0x85`,
+usage `0x66`). It treats the raw value as a percentage and clamps readings above
+100. This assumes the UPS reports this usage in percent; models that report
+capacity in another unit need a capacity-mode conversion.
+
+The input voltage sensor reads Power Device `Input.Voltage` (usage page `0x84`,
+usage `0x30`) and applies the HID unit exponent to publish volts.
+
+Both sensor types use the same C++ sensor class, report field decoder, and hub
+callback. To add another value, add its HID usage and decoding metadata to the
+UPS metric table in `usb_hid_ups.cpp`, then add its YAML sensor metadata to
+`sensor/__init__.py`.
