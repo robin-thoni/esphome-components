@@ -33,6 +33,10 @@ sensor:
     type: input_voltage
     name: UPS Input Voltage
     usb_hid_ups_id: ups
+  - platform: usb_hid_ups
+    type: input_frequency
+    name: UPS Input Frequency
+    usb_hid_ups_id: ups
 ```
 
 The battery sensor reads Battery System `RemainingCapacity` (usage page `0x85`,
@@ -43,7 +47,11 @@ capacity in another unit need a capacity-mode conversion.
 The input voltage sensor reads Power Device `Input.Voltage` (usage page `0x84`,
 usage `0x30`) and applies the HID unit exponent to publish volts.
 
-Both sensor types use the same C++ sensor class, report field decoder, and hub
+The input frequency sensor reads Power Device `Input.Frequency` (usage page
+`0x84`, usage `0x32`) and applies the descriptor's unit and exponent to publish
+hertz.
+
+All sensor types use the same C++ sensor class, report field decoder, and hub
 callback. To add another value, add its HID usage and decoding metadata to the
 UPS metric table in `usb_hid_ups.cpp`, then add its YAML sensor metadata to
 `sensor/__init__.py`.

@@ -2,7 +2,7 @@ import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import sensor
 from esphome.components.usb_hid_ups import USBHIDUPSComponent, usb_hid_ups_ns
-from esphome.const import CONF_TYPE, ICON_BATTERY, STATE_CLASS_MEASUREMENT, UNIT_PERCENT, UNIT_VOLT
+from esphome.const import CONF_TYPE, ICON_BATTERY, STATE_CLASS_MEASUREMENT, UNIT_HERTZ, UNIT_PERCENT, UNIT_VOLT
 
 DEPENDENCIES = ["usb_hid_ups"]
 
@@ -26,6 +26,12 @@ SENSOR_TYPES = {
         "metric": "INPUT_VOLTAGE",
         "unit": UNIT_VOLT,
         "icon": "mdi:flash",
+        "accuracy_decimals": 1,
+    },
+    "input_frequency": {
+        "metric": "INPUT_FREQUENCY",
+        "unit": UNIT_HERTZ,
+        "icon": "mdi:sine-wave",
         "accuracy_decimals": 1,
     },
 }

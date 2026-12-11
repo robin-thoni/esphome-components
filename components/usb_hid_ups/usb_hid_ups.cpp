@@ -12,10 +12,30 @@ static constexpr uint16_t HID_USAGE_REMAINING_CAPACITY = 0x66;
 static constexpr uint16_t HID_USAGE_PAGE_POWER_DEVICE = 0x84;
 static constexpr uint16_t HID_USAGE_INPUT = 0x1A;
 static constexpr uint16_t HID_USAGE_VOLTAGE = 0x30;
-static constexpr uint32_t HID_UNIT_VOLTAGE = 0x00F0D121;
-static constexpr int8_t HID_VOLTAGE_UNIT_EXPONENT = 7;
+static constexpr uint16_t HID_USAGE_FREQUENCY = 0x32;
+static constexpr uint32_t HID_UNIT_VOLT = 0x00F0D121;
+static constexpr uint32_t HID_UNIT_HERTZ = 0x0000F001;
 static constexpr uint8_t HID_MAIN_ITEM_INPUT = 8;
 static constexpr uint8_t HID_MAIN_ITEM_FEATURE = 11;
+
+struct UnitDefinition {
+  uint32_t code;
+  int8_t base_exponent;
+};
+
+// HID PDC specifies the unit-code exponent baseline to subtract from UnitExponent
+// to obtain the value's physical unit (volts, hertz, etc.).
+static constexpr UnitDefinition PDC_UNITS[] = {
+    {HID_UNIT_VOLT, 7},
+    {HID_UNIT_HERTZ, 0},
+};
+
+static int8_t get_unit_base_exponent(uint32_t unit_code) {
+  for (const auto &unit : PDC_UNITS)
+    if (unit.code == unit_code)
+      return unit.base_exponent;
+  return 0;
+}
 
 struct MetricDefinition {
   USBHIDUPSSensorMetric metric;
@@ -24,16 +44,16 @@ struct MetricDefinition {
   uint16_t usage;
   uint16_t collection_usage_page;
   uint16_t collection_usage;
-  uint32_t unit;
-  int8_t unit_exponent;
   float maximum;
 };
 
 static constexpr MetricDefinition METRICS[] = {
     {USBHIDUPSSensorMetric::BATTERY_PERCENTAGE, "Battery percentage", HID_USAGE_PAGE_BATTERY_SYSTEM,
-     HID_USAGE_REMAINING_CAPACITY, 0, 0, 0, 0, 100.0f},
+     HID_USAGE_REMAINING_CAPACITY, 0, 0, 100.0f},
     {USBHIDUPSSensorMetric::INPUT_VOLTAGE, "Input voltage", HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_VOLTAGE,
-     HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_INPUT, HID_UNIT_VOLTAGE, HID_VOLTAGE_UNIT_EXPONENT, 0.0f},
+     HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_INPUT, 0.0f},
+    {USBHIDUPSSensorMetric::INPUT_FREQUENCY, "Input frequency", HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_FREQUENCY,
+     HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_INPUT, 0.0f},
 };
 
 ESPHOME_LOG_TAG(TAG, "usb_hid_ups");
@@ -196,11 +216,9 @@ void USBHIDUPSComponent::process_report_descriptor(const uint8_t *data, size_t l
             const uint32_t bit_offset = report_bit_offsets[global.report_id] + element * global.report_size;
             if (bit_offset > UINT16_MAX)
               continue;
-            // HID PDC Volt encodes a base exponent of 7 in its unit code.
-            const int8_t unit_exponent = global.unit == definition.unit ? definition.unit_exponent : 0;
             fields.push_back({static_cast<uint16_t>(bit_offset), global.report_id,
                               static_cast<uint8_t>(global.report_size), definition.metric,
-                              static_cast<int8_t>(global.exponent - unit_exponent)});
+                              static_cast<int8_t>(global.exponent - get_unit_base_exponent(global.unit))});
           }
         }
       }
