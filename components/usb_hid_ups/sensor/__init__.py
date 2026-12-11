@@ -5,11 +5,13 @@ from esphome.components.usb_hid_ups import USBHIDUPSComponent, usb_hid_ups_ns
 from esphome.const import (
     CONF_TYPE,
     DEVICE_CLASS_APPARENT_POWER,
+    DEVICE_CLASS_DURATION,
     DEVICE_CLASS_POWER,
     ICON_BATTERY,
     STATE_CLASS_MEASUREMENT,
     UNIT_HERTZ,
     UNIT_PERCENT,
+    UNIT_SECOND,
     UNIT_VOLT,
     UNIT_VOLT_AMPS,
     UNIT_WATT,
@@ -117,6 +119,18 @@ SENSOR_TYPES = {
         "icon": "mdi:flash",
         "accuracy_decimals": 0,
         "device_class": DEVICE_CLASS_POWER,
+    },
+    "battery_runtime": {
+        "metric_id": 9,
+        "usage_page": 0x85,
+        "usage": 0x68,
+        "collection_usage_page": 0,
+        "collection_usage": 0,
+        "maximum": 0.0,
+        "unit": UNIT_SECOND,
+        "icon": "mdi:timer-outline",
+        "accuracy_decimals": 0,
+        "device_class": DEVICE_CLASS_DURATION,
     },
 }
 

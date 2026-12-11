@@ -57,6 +57,10 @@ sensor:
     type: output_real_power
     name: UPS Real Power
     usb_hid_ups_id: ups
+  - platform: usb_hid_ups
+    type: battery_runtime
+    name: UPS Battery Runtime
+    usb_hid_ups_id: ups
 ```
 
 The battery sensor reads Battery System `RemainingCapacity` (usage page `0x85`,
@@ -82,6 +86,9 @@ The output frequency sensor reads Power Device `Output.Frequency` (usage page
 `Flow.ConfigApparentPower` (usage `0x43`) in volt-amperes. `output_real_power`
 reads Power Device `Output.ActivePower` (usage `0x34`) in watts. These
 correspond to NUT's `ups.power`, `ups.power.nominal`, and `ups.realpower`.
+
+`battery_runtime` reads Battery System `RunTimeToEmpty` (usage page `0x85`,
+usage `0x68`) and publishes the descriptor's time unit in seconds.
 
 All sensor types use the same C++ sensor class, report field decoder, and hub
 callback. To add another value, add its HID usage, collection scope, and entity

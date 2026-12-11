@@ -10,6 +10,7 @@ namespace esphome::usb_hid_ups {
 static constexpr uint32_t HID_UNIT_VOLT = 0x00F0D121;
 static constexpr uint32_t HID_UNIT_HERTZ = 0x0000F001;
 static constexpr uint32_t HID_UNIT_WATT_VOLT_AMP = 0x0000D121;
+static constexpr uint32_t HID_UNIT_SECONDS = 0x00001001;
 static constexpr uint8_t HID_MAIN_ITEM_INPUT = 8;
 static constexpr uint8_t HID_MAIN_ITEM_FEATURE = 11;
 
@@ -24,6 +25,7 @@ static constexpr UnitDefinition PDC_UNITS[] = {
     {HID_UNIT_VOLT, 7},
     {HID_UNIT_HERTZ, 0},
     {HID_UNIT_WATT_VOLT_AMP, 7},
+    {HID_UNIT_SECONDS, 0},
 };
 
 static int8_t get_unit_base_exponent(uint32_t unit_code) {
