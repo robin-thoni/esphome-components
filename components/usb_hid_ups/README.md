@@ -41,6 +41,10 @@ sensor:
     type: output_voltage
     name: UPS Output Voltage
     usb_hid_ups_id: ups
+  - platform: usb_hid_ups
+    type: output_frequency
+    name: UPS Output Frequency
+    usb_hid_ups_id: ups
 ```
 
 The battery sensor reads Battery System `RemainingCapacity` (usage page `0x85`,
@@ -57,6 +61,9 @@ hertz.
 
 The output voltage sensor reads Power Device `Output.Voltage` (usage page
 `0x84`, output collection `0x1C`, usage `0x30`) and publishes volts.
+
+The output frequency sensor reads Power Device `Output.Frequency` (usage page
+`0x84`, output collection `0x1C`, usage `0x32`) and publishes hertz.
 
 All sensor types use the same C++ sensor class, report field decoder, and hub
 callback. To add another value, add its HID usage and decoding metadata to the

@@ -15,6 +15,7 @@ enum class USBHIDUPSSensorMetric : uint8_t {
   INPUT_VOLTAGE,
   INPUT_FREQUENCY,
   OUTPUT_VOLTAGE,
+  OUTPUT_FREQUENCY,
 };
 
 /// Shared UPS hub. It decodes standard HID UPS values and exposes them to platforms.
