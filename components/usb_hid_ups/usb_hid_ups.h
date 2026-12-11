@@ -10,7 +10,12 @@
 
 namespace esphome::usb_hid_ups {
 
-enum class USBHIDUPSSensorMetric : uint8_t { BATTERY_PERCENTAGE, INPUT_VOLTAGE, INPUT_FREQUENCY };
+enum class USBHIDUPSSensorMetric : uint8_t {
+  BATTERY_PERCENTAGE,
+  INPUT_VOLTAGE,
+  INPUT_FREQUENCY,
+  OUTPUT_VOLTAGE,
+};
 
 /// Shared UPS hub. It decodes standard HID UPS values and exposes them to platforms.
 class USBHIDUPSComponent final : public PollingComponent, public Parented<usb_hid::USBHIDComponent> {

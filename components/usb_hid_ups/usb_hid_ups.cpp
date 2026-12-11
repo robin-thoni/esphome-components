@@ -11,6 +11,7 @@ static constexpr uint16_t HID_USAGE_PAGE_BATTERY_SYSTEM = 0x85;
 static constexpr uint16_t HID_USAGE_REMAINING_CAPACITY = 0x66;
 static constexpr uint16_t HID_USAGE_PAGE_POWER_DEVICE = 0x84;
 static constexpr uint16_t HID_USAGE_INPUT = 0x1A;
+static constexpr uint16_t HID_USAGE_OUTPUT = 0x1C;
 static constexpr uint16_t HID_USAGE_VOLTAGE = 0x30;
 static constexpr uint16_t HID_USAGE_FREQUENCY = 0x32;
 static constexpr uint32_t HID_UNIT_VOLT = 0x00F0D121;
@@ -54,6 +55,8 @@ static constexpr MetricDefinition METRICS[] = {
      HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_INPUT, 0.0f},
     {USBHIDUPSSensorMetric::INPUT_FREQUENCY, "Input frequency", HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_FREQUENCY,
      HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_INPUT, 0.0f},
+    {USBHIDUPSSensorMetric::OUTPUT_VOLTAGE, "Output voltage", HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_VOLTAGE,
+     HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_OUTPUT, 0.0f},
 };
 
 ESPHOME_LOG_TAG(TAG, "usb_hid_ups");

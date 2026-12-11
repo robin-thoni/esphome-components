@@ -34,6 +34,12 @@ SENSOR_TYPES = {
         "icon": "mdi:sine-wave",
         "accuracy_decimals": 1,
     },
+    "output_voltage": {
+        "metric": "OUTPUT_VOLTAGE",
+        "unit": UNIT_VOLT,
+        "icon": "mdi:flash",
+        "accuracy_decimals": 1,
+    },
 }
 
 CONFIG_SCHEMA = cv.typed_schema(
