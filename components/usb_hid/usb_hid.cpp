@@ -22,11 +22,10 @@ void USBHIDComponent::loop() {
   bool had_work = this->process_usb_events_();
   if (this->get_report_ready_.exchange(0, std::memory_order_acquire)) {
     had_work = true;
-    if (this->get_report_callback_ != nullptr) {
-      this->get_report_callback_(this->get_report_success_, this->get_report_data_.data(), this->get_report_length_);
-    }
-    this->get_report_callback_ = {};
+    auto callback = std::move(this->get_report_callback_);
     this->get_report_in_flight_ = false;
+    if (callback != nullptr)
+      callback(this->get_report_success_, this->get_report_data_.data(), this->get_report_length_);
   }
   if (this->report_descriptor_error_.exchange(0, std::memory_order_acquire)) {
     had_work = true;
@@ -71,19 +70,22 @@ bool USBHIDComponent::find_interface_() {
     const auto *interface_desc = usb_parse_interface_descriptor(config_desc, index, 0, &interface_offset);
     if (interface_desc == nullptr)
       break;
-    if (interface_desc->bInterfaceNumber != this->interface_number_ || interface_desc->bInterfaceClass != HID_CLASS)
+    if (interface_desc->bInterfaceNumber != this->interface_number_)
       continue;
 
-    // The HID class descriptor precedes endpoint descriptors and states the report descriptor size.
+    // The HID class descriptor precedes endpoint descriptors and states the report descriptor size. Some UPSes
+    // (including MGE/Eaton devices) leave bInterfaceClass as 0 while still providing a valid HID descriptor.
     const auto *raw_descriptor = reinterpret_cast<const uint8_t *>(interface_desc);
     const auto *config_start = reinterpret_cast<const uint8_t *>(config_desc);
     size_t descriptor_offset = raw_descriptor - config_start + interface_desc->bLength;
+    bool hid_descriptor_found = false;
     while (descriptor_offset + 2 <= config_desc->wTotalLength &&
            config_start[descriptor_offset + 1] != USB_INTERFACE_DESCRIPTOR_TYPE) {
       const uint8_t descriptor_length = config_start[descriptor_offset];
       if (descriptor_length < 2 || descriptor_offset + descriptor_length > config_desc->wTotalLength)
         break;
       if (config_start[descriptor_offset + 1] == HID_DESCRIPTOR_TYPE && descriptor_length >= 9) {
+        hid_descriptor_found = true;
         const uint8_t descriptor_count = config_start[descriptor_offset + 5];
         for (uint8_t descriptor_index = 0; descriptor_index < descriptor_count; descriptor_index++) {
           const size_t entry_offset = descriptor_offset + 6 + descriptor_index * 3;
@@ -98,6 +100,12 @@ bool USBHIDComponent::find_interface_() {
       }
       descriptor_offset += descriptor_length;
     }
+
+    if (!hid_descriptor_found || this->expected_report_descriptor_length_ == 0)
+      continue;
+    if (interface_desc->bInterfaceClass != HID_CLASS)
+      ESP_LOGD(TAG, "Using HID descriptor on interface %u with interface class 0x%02X",
+               interface_desc->bInterfaceNumber, interface_desc->bInterfaceClass);
 
     int endpoint_offset = interface_offset;
     for (uint8_t endpoint_index = 0; endpoint_index < interface_desc->bNumEndpoints; endpoint_index++) {
@@ -135,46 +143,66 @@ void USBHIDComponent::on_connected() {
   this->interface_claimed_ = true;
 
   if (this->expected_report_descriptor_length_ > MAX_REPORT_DESCRIPTOR_SIZE) {
-    ESP_LOGE(TAG, "HID report descriptor is %u bytes; usb_host max_packet_size must be at least %u",
-             this->expected_report_descriptor_length_,
-             this->expected_report_descriptor_length_ + usb_host::SETUP_PACKET_SIZE);
-    this->status_set_error(LOG_STR("HID report descriptor exceeds USB host transfer size"));
+    ESP_LOGE(TAG, "HID report descriptor is %u bytes; maximum supported size is %zu",
+             this->expected_report_descriptor_length_, MAX_REPORT_DESCRIPTOR_SIZE);
+    this->status_set_error(LOG_STR("HID report descriptor exceeds supported size"));
     this->disconnect();
     return;
   }
-  // Ask for the exact length recorded in the HID class descriptor.
-  const std::vector<uint8_t> request_data(this->expected_report_descriptor_length_);
-  if (!this->control_transfer(
-          HID_REQUEST_TYPE_STANDARD_INTERFACE_IN, HID_GET_REPORT_DESCRIPTOR,
-          static_cast<uint16_t>(HID_REPORT_DESCRIPTOR_TYPE) << 8, this->interface_number_,
-          [this](const usb_host::TransferStatus &status) {
-            if (!status.success || status.data_len <= usb_host::SETUP_PACKET_SIZE) {
-              ESP_LOGW(TAG, "Failed to read HID report descriptor");
-              this->report_descriptor_error_.store(1, std::memory_order_release);
-              this->enable_loop_soon_any_context();
-              App.wake_loop_threadsafe();
-              return;
-            }
-            const size_t length = status.data_len - usb_host::SETUP_PACKET_SIZE;
-            if (length != this->expected_report_descriptor_length_) {
-              ESP_LOGW(TAG, "HID report descriptor length mismatch: got %zu, expected %u", length,
-                       this->expected_report_descriptor_length_);
-              this->report_descriptor_error_.store(1, std::memory_order_release);
-              this->enable_loop_soon_any_context();
-              App.wake_loop_threadsafe();
-              return;
-            }
-            memcpy(this->report_descriptor_.data(), status.data + usb_host::SETUP_PACKET_SIZE, length);
-            this->report_descriptor_length_ = length;
-            this->report_descriptor_ready_.store(1, std::memory_order_release);
-            this->enable_loop_soon_any_context();
-            App.wake_loop_threadsafe();
-          },
-          request_data)) {
+  if (!this->request_report_descriptor_()) {
     ESP_LOGE(TAG, "Could not submit HID report descriptor request");
     this->status_set_error(LOG_STR("Could not read HID report descriptor"));
     this->disconnect();
   }
+}
+
+bool USBHIDComponent::request_report_descriptor_() {
+  const size_t transfer_size = this->expected_report_descriptor_length_ + usb_host::SETUP_PACKET_SIZE;
+  usb_transfer_t *transfer = nullptr;
+  if (usb_host_transfer_alloc(transfer_size, 0, &transfer) != ESP_OK) {
+    ESP_LOGE(TAG, "Could not allocate %zu-byte HID descriptor transfer", transfer_size);
+    return false;
+  }
+
+  auto *setup = transfer->data_buffer;
+  setup[0] = HID_REQUEST_TYPE_STANDARD_INTERFACE_IN;
+  setup[1] = HID_GET_REPORT_DESCRIPTOR;
+  setup[2] = 0;
+  setup[3] = HID_REPORT_DESCRIPTOR_TYPE;
+  setup[4] = this->interface_number_;
+  setup[5] = 0;
+  setup[6] = static_cast<uint8_t>(this->expected_report_descriptor_length_ & 0xFF);
+  setup[7] = static_cast<uint8_t>(this->expected_report_descriptor_length_ >> 8);
+  transfer->device_handle = this->device_handle_;
+  transfer->bEndpointAddress = usb_host::USB_DIR_IN;
+  transfer->num_bytes = transfer_size;
+  transfer->context = this;
+  transfer->callback = &USBHIDComponent::report_descriptor_transfer_callback_;
+
+  if (usb_host_transfer_submit_control(this->handle_, transfer) != ESP_OK) {
+    usb_host_transfer_free(transfer);
+    return false;
+  }
+  return true;
+}
+
+void USBHIDComponent::report_descriptor_transfer_callback_(usb_transfer_t *transfer) {
+  auto *self = static_cast<USBHIDComponent *>(transfer->context);
+  const bool success = transfer->status == USB_TRANSFER_STATUS_COMPLETED &&
+                       transfer->actual_num_bytes == transfer->num_bytes;
+  const size_t data_length = success ? transfer->actual_num_bytes - usb_host::SETUP_PACKET_SIZE : 0;
+  if (success && data_length == self->expected_report_descriptor_length_) {
+    memcpy(self->report_descriptor_.data(), transfer->data_buffer + usb_host::SETUP_PACKET_SIZE, data_length);
+    self->report_descriptor_length_ = data_length;
+    self->report_descriptor_ready_.store(1, std::memory_order_release);
+  } else {
+    ESP_LOGW(TAG, "Failed to read HID report descriptor (received %zu of %u bytes)", data_length,
+             self->expected_report_descriptor_length_);
+    self->report_descriptor_error_.store(1, std::memory_order_release);
+  }
+  usb_host_transfer_free(transfer);
+  self->enable_loop_soon_any_context();
+  App.wake_loop_threadsafe();
 }
 
 bool USBHIDComponent::start_input_() {

@@ -18,10 +18,11 @@ usb_hid:
     interface: 0
 ```
 
-`max_packet_size` must be at least eight bytes larger than the HID report
-descriptor size. ESPHome's `usb_host` default is 64 bytes; increase it for
-devices with larger report descriptors. This setting also controls the USB
-transfer buffers allocated by `usb_host`.
+HID report descriptors use a dedicated transfer buffer sized to the descriptor,
+so `max_packet_size` does not need to be increased for a large descriptor. This
+setting controls the shared USB transfer buffers used for input and output
+reports. Choose one of the values supported by `usb_host` that can hold the
+device's endpoint reports.
 
 The C++ API provides callbacks for the report descriptor and input reports.
 Report callbacks run from the ESPHome loop, and their data pointer is valid only

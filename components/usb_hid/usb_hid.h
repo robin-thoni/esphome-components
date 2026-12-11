@@ -26,7 +26,8 @@ static constexpr uint8_t HID_REQUEST_TYPE_CLASS_INTERFACE_OUT =
     usb_host::USB_TYPE_CLASS | usb_host::USB_RECIP_INTERFACE;
 static constexpr uint8_t HID_REQUEST_TYPE_STANDARD_INTERFACE_IN =
     usb_host::USB_DIR_IN | usb_host::USB_TYPE_STANDARD | usb_host::USB_RECIP_INTERFACE;
-static constexpr size_t MAX_REPORT_DESCRIPTOR_SIZE = usb_host::USB_MAX_PACKET_SIZE - usb_host::SETUP_PACKET_SIZE;
+static constexpr size_t MAX_REPORT_DESCRIPTOR_SIZE = 4096;
+static constexpr size_t MAX_CONTROL_REPORT_SIZE = usb_host::USB_MAX_PACKET_SIZE - usb_host::SETUP_PACKET_SIZE;
 
 struct HIDReport {
   std::array<uint8_t, usb_host::USB_MAX_PACKET_SIZE> data{};
@@ -67,6 +68,8 @@ class USBHIDComponent final : public usb_host::USBClient {
   bool reports_connection_itself() const override { return true; }
 
   bool start_input_();
+  bool request_report_descriptor_();
+  static void report_descriptor_transfer_callback_(usb_transfer_t *transfer);
   void on_input_transfer_(const usb_host::TransferStatus &status);
   bool find_interface_();
 
@@ -76,7 +79,7 @@ class USBHIDComponent final : public usb_host::USBClient {
   std::atomic<uint8_t> report_descriptor_error_{0};
   std::atomic<uint8_t> get_report_ready_{0};
   std::array<uint8_t, MAX_REPORT_DESCRIPTOR_SIZE> report_descriptor_{};
-  std::array<uint8_t, MAX_REPORT_DESCRIPTOR_SIZE> get_report_data_{};
+  std::array<uint8_t, MAX_CONTROL_REPORT_SIZE> get_report_data_{};
   esphome::LockFreeQueue<HIDReport, 5> report_queue_;
   esphome::EventPool<HIDReport, 4> report_pool_;
   LazyCallbackManager<void(const uint8_t *, size_t)> report_descriptor_callbacks_{};
