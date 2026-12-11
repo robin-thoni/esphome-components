@@ -45,6 +45,18 @@ sensor:
     type: output_frequency
     name: UPS Output Frequency
     usb_hid_ups_id: ups
+  - platform: usb_hid_ups
+    type: output_apparent_power
+    name: UPS Apparent Power
+    usb_hid_ups_id: ups
+  - platform: usb_hid_ups
+    type: nominal_apparent_power
+    name: UPS Nominal Apparent Power
+    usb_hid_ups_id: ups
+  - platform: usb_hid_ups
+    type: output_real_power
+    name: UPS Real Power
+    usb_hid_ups_id: ups
 ```
 
 The battery sensor reads Battery System `RemainingCapacity` (usage page `0x85`,
@@ -64,6 +76,12 @@ The output voltage sensor reads Power Device `Output.Voltage` (usage page
 
 The output frequency sensor reads Power Device `Output.Frequency` (usage page
 `0x84`, output collection `0x1C`, usage `0x32`) and publishes hertz.
+
+`output_apparent_power` reads Power Device `Output.ApparentPower` (usage
+`0x33`) in volt-amperes. `nominal_apparent_power` reads
+`Flow.ConfigApparentPower` (usage `0x43`) in volt-amperes. `output_real_power`
+reads Power Device `Output.ActivePower` (usage `0x34`) in watts. These
+correspond to NUT's `ups.power`, `ups.power.nominal`, and `ups.realpower`.
 
 All sensor types use the same C++ sensor class, report field decoder, and hub
 callback. To add another value, add its HID usage, collection scope, and entity

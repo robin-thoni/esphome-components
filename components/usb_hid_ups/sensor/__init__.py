@@ -2,7 +2,18 @@ import esphome.codegen as cg
 import esphome.config_validation as cv
 from esphome.components import sensor
 from esphome.components.usb_hid_ups import USBHIDUPSComponent, usb_hid_ups_ns
-from esphome.const import CONF_TYPE, ICON_BATTERY, STATE_CLASS_MEASUREMENT, UNIT_HERTZ, UNIT_PERCENT, UNIT_VOLT
+from esphome.const import (
+    CONF_TYPE,
+    DEVICE_CLASS_APPARENT_POWER,
+    DEVICE_CLASS_POWER,
+    ICON_BATTERY,
+    STATE_CLASS_MEASUREMENT,
+    UNIT_HERTZ,
+    UNIT_PERCENT,
+    UNIT_VOLT,
+    UNIT_VOLT_AMPS,
+    UNIT_WATT,
+)
 
 DEPENDENCIES = ["usb_hid_ups"]
 
@@ -71,17 +82,59 @@ SENSOR_TYPES = {
         "icon": "mdi:sine-wave",
         "accuracy_decimals": 1,
     },
+    "output_apparent_power": {
+        "metric_id": 6,
+        "usage_page": 0x84,
+        "usage": 0x33,
+        "collection_usage_page": 0x84,
+        "collection_usage": 0x1C,
+        "maximum": 0.0,
+        "unit": UNIT_VOLT_AMPS,
+        "icon": "mdi:flash",
+        "accuracy_decimals": 0,
+        "device_class": DEVICE_CLASS_APPARENT_POWER,
+    },
+    "nominal_apparent_power": {
+        "metric_id": 7,
+        "usage_page": 0x84,
+        "usage": 0x43,
+        "collection_usage_page": 0x84,
+        "collection_usage": 0x1E,
+        "maximum": 0.0,
+        "unit": UNIT_VOLT_AMPS,
+        "icon": "mdi:flash",
+        "accuracy_decimals": 0,
+        "device_class": DEVICE_CLASS_APPARENT_POWER,
+    },
+    "output_real_power": {
+        "metric_id": 8,
+        "usage_page": 0x84,
+        "usage": 0x34,
+        "collection_usage_page": 0x84,
+        "collection_usage": 0x1C,
+        "maximum": 0.0,
+        "unit": UNIT_WATT,
+        "icon": "mdi:flash",
+        "accuracy_decimals": 0,
+        "device_class": DEVICE_CLASS_POWER,
+    },
 }
+
+def _sensor_schema(options):
+    schema_options = {
+        "unit_of_measurement": options["unit"],
+        "icon": options["icon"],
+        "accuracy_decimals": options["accuracy_decimals"],
+        "state_class": STATE_CLASS_MEASUREMENT,
+    }
+    if "device_class" in options:
+        schema_options["device_class"] = options["device_class"]
+    return sensor.sensor_schema(USBHIDUPSSensor, **schema_options)
+
 
 CONFIG_SCHEMA = cv.typed_schema(
     {
-        sensor_type: sensor.sensor_schema(
-            USBHIDUPSSensor,
-            unit_of_measurement=options["unit"],
-            icon=options["icon"],
-            accuracy_decimals=options["accuracy_decimals"],
-            state_class=STATE_CLASS_MEASUREMENT,
-        ).extend(
+        sensor_type: _sensor_schema(options).extend(
             {
                 cv.GenerateID(): cv.declare_id(USBHIDUPSSensor),
                 cv.Required(CONF_USB_HID_UPS_ID): cv.use_id(USBHIDUPSComponent),
