@@ -66,6 +66,6 @@ The output frequency sensor reads Power Device `Output.Frequency` (usage page
 `0x84`, output collection `0x1C`, usage `0x32`) and publishes hertz.
 
 All sensor types use the same C++ sensor class, report field decoder, and hub
-callback. To add another value, add its HID usage and decoding metadata to the
-UPS metric table in `usb_hid_ups.cpp`, then add its YAML sensor metadata to
-`sensor/__init__.py`.
+callback. To add another value, add its HID usage, collection scope, and entity
+metadata to `SENSOR_TYPES` in `sensor/__init__.py`. The generic sensor registers
+that definition with the hub at setup time.

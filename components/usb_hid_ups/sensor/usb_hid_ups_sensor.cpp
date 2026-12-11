@@ -3,8 +3,9 @@
 namespace esphome::usb_hid_ups {
 
 void USBHIDUPSSensor::setup() {
-  this->parent_->add_sensor_callback([this](USBHIDUPSSensorMetric metric, float value) {
-    if (metric == this->metric_)
+  this->parent_->register_metric(&this->metric_);
+  this->parent_->add_sensor_callback([this](uint8_t metric_id, float value) {
+    if (metric_id == this->metric_.id)
       this->publish_state(value);
   });
 }

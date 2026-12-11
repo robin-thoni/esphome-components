@@ -17,31 +17,56 @@ USBHIDUPSSensor = usb_hid_ups_ns.class_(
 
 SENSOR_TYPES = {
     "battery_percentage": {
-        "metric": "BATTERY_PERCENTAGE",
+        "metric_id": 1,
+        "usage_page": 0x85,
+        "usage": 0x66,
+        "collection_usage_page": 0,
+        "collection_usage": 0,
+        "maximum": 100.0,
         "unit": UNIT_PERCENT,
         "icon": ICON_BATTERY,
         "accuracy_decimals": 0,
     },
     "input_voltage": {
-        "metric": "INPUT_VOLTAGE",
+        "metric_id": 2,
+        "usage_page": 0x84,
+        "usage": 0x30,
+        "collection_usage_page": 0x84,
+        "collection_usage": 0x1A,
+        "maximum": 0.0,
         "unit": UNIT_VOLT,
         "icon": "mdi:flash",
         "accuracy_decimals": 1,
     },
     "input_frequency": {
-        "metric": "INPUT_FREQUENCY",
+        "metric_id": 3,
+        "usage_page": 0x84,
+        "usage": 0x32,
+        "collection_usage_page": 0x84,
+        "collection_usage": 0x1A,
+        "maximum": 0.0,
         "unit": UNIT_HERTZ,
         "icon": "mdi:sine-wave",
         "accuracy_decimals": 1,
     },
     "output_voltage": {
-        "metric": "OUTPUT_VOLTAGE",
+        "metric_id": 4,
+        "usage_page": 0x84,
+        "usage": 0x30,
+        "collection_usage_page": 0x84,
+        "collection_usage": 0x1C,
+        "maximum": 0.0,
         "unit": UNIT_VOLT,
         "icon": "mdi:flash",
         "accuracy_decimals": 1,
     },
     "output_frequency": {
-        "metric": "OUTPUT_FREQUENCY",
+        "metric_id": 5,
+        "usage_page": 0x84,
+        "usage": 0x32,
+        "collection_usage_page": 0x84,
+        "collection_usage": 0x1C,
+        "maximum": 0.0,
         "unit": UNIT_HERTZ,
         "icon": "mdi:sine-wave",
         "accuracy_decimals": 1,
@@ -72,5 +97,10 @@ async def to_code(config):
     await cg.register_component(var, config)
     parent = await cg.get_variable(config[CONF_USB_HID_UPS_ID])
     await cg.register_parented(var, parent)
-    metric = SENSOR_TYPES[config[CONF_TYPE]]["metric"]
-    cg.add(var.set_metric(cg.RawExpression(f"esphome::usb_hid_ups::USBHIDUPSSensorMetric::{metric}")))
+    options = SENSOR_TYPES[config[CONF_TYPE]]
+    cg.add(var.set_metric_id(options["metric_id"]))
+    cg.add(var.set_usage_page(options["usage_page"]))
+    cg.add(var.set_usage(options["usage"]))
+    cg.add(var.set_collection_usage_page(options["collection_usage_page"]))
+    cg.add(var.set_collection_usage(options["collection_usage"]))
+    cg.add(var.set_maximum(options["maximum"]))

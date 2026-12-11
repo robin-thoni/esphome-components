@@ -10,22 +10,24 @@
 
 namespace esphome::usb_hid_ups {
 
-enum class USBHIDUPSSensorMetric : uint8_t {
-  BATTERY_PERCENTAGE,
-  INPUT_VOLTAGE,
-  INPUT_FREQUENCY,
-  OUTPUT_VOLTAGE,
-  OUTPUT_FREQUENCY,
-};
-
 /// Shared UPS hub. It decodes standard HID UPS values and exposes them to platforms.
 class USBHIDUPSComponent final : public PollingComponent, public Parented<usb_hid::USBHIDComponent> {
+ public:
+  struct MetricDefinition {
+    uint8_t id;
+    uint16_t usage_page;
+    uint16_t usage;
+    uint16_t collection_usage_page;
+    uint16_t collection_usage;
+    float maximum;
+  };
+
  protected:
   struct Field {
     uint16_t bit_offset;
     uint8_t report_id;
     uint8_t report_size;
-    USBHIDUPSSensorMetric metric;
+    uint8_t metric_id;
     int8_t exponent{0};
   };
 
@@ -36,6 +38,7 @@ class USBHIDUPSComponent final : public PollingComponent, public Parented<usb_hi
   template<typename F> void add_sensor_callback(F &&callback) {
     this->sensor_callbacks_.add(std::forward<F>(callback));
   }
+  void register_metric(const MetricDefinition *definition);
   void process_report_descriptor(const uint8_t *data, size_t length);
   void process_input_report(const uint8_t *data, size_t length);
 
@@ -47,8 +50,9 @@ class USBHIDUPSComponent final : public PollingComponent, public Parented<usb_hi
 
   std::vector<Field> input_fields_{};
   std::vector<Field> feature_fields_{};
+  std::vector<const MetricDefinition *> metrics_{};
   std::array<uint16_t, 256> feature_report_lengths_{};
-  LazyCallbackManager<void(USBHIDUPSSensorMetric, float)> sensor_callbacks_{};
+  LazyCallbackManager<void(uint8_t, float)> sensor_callbacks_{};
   bool has_report_ids_{false};
   bool feature_report_in_flight_{false};
   uint16_t next_feature_report_id_{0};

@@ -7,13 +7,6 @@
 
 namespace esphome::usb_hid_ups {
 
-static constexpr uint16_t HID_USAGE_PAGE_BATTERY_SYSTEM = 0x85;
-static constexpr uint16_t HID_USAGE_REMAINING_CAPACITY = 0x66;
-static constexpr uint16_t HID_USAGE_PAGE_POWER_DEVICE = 0x84;
-static constexpr uint16_t HID_USAGE_INPUT = 0x1A;
-static constexpr uint16_t HID_USAGE_OUTPUT = 0x1C;
-static constexpr uint16_t HID_USAGE_VOLTAGE = 0x30;
-static constexpr uint16_t HID_USAGE_FREQUENCY = 0x32;
 static constexpr uint32_t HID_UNIT_VOLT = 0x00F0D121;
 static constexpr uint32_t HID_UNIT_HERTZ = 0x0000F001;
 static constexpr uint8_t HID_MAIN_ITEM_INPUT = 8;
@@ -38,29 +31,6 @@ static int8_t get_unit_base_exponent(uint32_t unit_code) {
   return 0;
 }
 
-struct MetricDefinition {
-  USBHIDUPSSensorMetric metric;
-  const char *name;
-  uint16_t usage_page;
-  uint16_t usage;
-  uint16_t collection_usage_page;
-  uint16_t collection_usage;
-  float maximum;
-};
-
-static constexpr MetricDefinition METRICS[] = {
-    {USBHIDUPSSensorMetric::BATTERY_PERCENTAGE, "Battery percentage", HID_USAGE_PAGE_BATTERY_SYSTEM,
-     HID_USAGE_REMAINING_CAPACITY, 0, 0, 100.0f},
-    {USBHIDUPSSensorMetric::INPUT_VOLTAGE, "Input voltage", HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_VOLTAGE,
-     HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_INPUT, 0.0f},
-    {USBHIDUPSSensorMetric::INPUT_FREQUENCY, "Input frequency", HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_FREQUENCY,
-     HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_INPUT, 0.0f},
-    {USBHIDUPSSensorMetric::OUTPUT_VOLTAGE, "Output voltage", HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_VOLTAGE,
-     HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_OUTPUT, 0.0f},
-    {USBHIDUPSSensorMetric::OUTPUT_FREQUENCY, "Output frequency", HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_FREQUENCY,
-     HID_USAGE_PAGE_POWER_DEVICE, HID_USAGE_OUTPUT, 0.0f},
-};
-
 ESPHOME_LOG_TAG(TAG, "usb_hid_ups");
 
 void USBHIDUPSComponent::setup() {
@@ -83,16 +53,20 @@ void USBHIDUPSComponent::update() {
   this->poll_feature_reports_();
 }
 
+void USBHIDUPSComponent::register_metric(const MetricDefinition *definition) {
+  if (definition == nullptr)
+    return;
+  const auto existing = std::find_if(this->metrics_.begin(), this->metrics_.end(), [definition](const auto *metric) {
+    return metric->id == definition->id;
+  });
+  if (existing == this->metrics_.end())
+    this->metrics_.push_back(definition);
+}
+
 void USBHIDUPSComponent::dump_config() {
-  for (const auto &definition : METRICS) {
-    const auto count = [&definition](const std::vector<Field> &fields) {
-      return std::count_if(fields.begin(), fields.end(), [&definition](const Field &field) {
-        return field.metric == definition.metric;
-      });
-    };
-    ESP_LOGCONFIG(TAG, "USB HID UPS %s fields: %d input, %d feature", definition.name,
-                  static_cast<int>(count(this->input_fields_)), static_cast<int>(count(this->feature_fields_)));
-  }
+  ESP_LOGCONFIG(TAG, "USB HID UPS: %u metric(s), %u input field(s), %u feature field(s)",
+                static_cast<unsigned>(this->metrics_.size()), static_cast<unsigned>(this->input_fields_.size()),
+                static_cast<unsigned>(this->feature_fields_.size()));
 }
 
 void USBHIDUPSComponent::process_report_descriptor(const uint8_t *data, size_t length) {
@@ -192,7 +166,7 @@ void USBHIDUPSComponent::process_report_descriptor(const uint8_t *data, size_t l
       auto &report_bit_offsets = is_feature ? feature_report_bit_offsets : input_report_bit_offsets;
       const uint64_t item_bits = static_cast<uint64_t>(global.report_size) * global.report_count;
       // Some MGE/Eaton report descriptors mark live measurements as Constant (bit 0 set).
-      // Keep the targeted UPS usages below when they are Variable, even with that nonconforming flag.
+      // Keep registered UPS usages when they are Variable, despite that flag.
       if ((value & 0x02) != 0 && global.report_size <= 32 && item_bits <= UINT16_MAX &&
           report_bit_offsets[global.report_id] + item_bits <= UINT16_MAX) {
         for (uint32_t element = 0; element < global.report_count; element++) {
@@ -203,14 +177,14 @@ void USBHIDUPSComponent::process_report_descriptor(const uint8_t *data, size_t l
             full_usage = (local_usage_min & 0xFFFF0000) | ((local_usage_min + element) & 0xFFFF);
           const uint16_t usage = full_usage & 0xFFFF;
           const uint16_t usage_page = full_usage >> 16 ? full_usage >> 16 : global.usage_page;
-          for (const auto &definition : METRICS) {
-            if (usage_page != definition.usage_page || usage != definition.usage)
+          for (const auto *definition : this->metrics_) {
+            if (usage_page != definition->usage_page || usage != definition->usage)
               continue;
-            bool collection_matches = definition.collection_usage == 0;
+            bool collection_matches = definition->collection_usage == 0;
             for (uint8_t depth = 0; !collection_matches && depth < collection_depth; depth++) {
               const uint32_t collection_usage = collection_usages[depth];
-              if ((collection_usage >> 16) == definition.collection_usage_page &&
-                  (collection_usage & 0xFFFF) == definition.collection_usage)
+              if ((collection_usage >> 16) == definition->collection_usage_page &&
+                  (collection_usage & 0xFFFF) == definition->collection_usage)
                 collection_matches = true;
             }
             if (!collection_matches)
@@ -222,7 +196,7 @@ void USBHIDUPSComponent::process_report_descriptor(const uint8_t *data, size_t l
             if (bit_offset > UINT16_MAX)
               continue;
             fields.push_back({static_cast<uint16_t>(bit_offset), global.report_id,
-                              static_cast<uint8_t>(global.report_size), definition.metric,
+                              static_cast<uint8_t>(global.report_size), definition->id,
                               static_cast<int8_t>(global.exponent - get_unit_base_exponent(global.unit))});
           }
         }
@@ -251,18 +225,18 @@ void USBHIDUPSComponent::process_report_descriptor(const uint8_t *data, size_t l
   }
 
   bool missing_metric = false;
-  for (const auto &definition : METRICS) {
-    const auto count = [&definition](const std::vector<Field> &fields) {
-      return std::count_if(fields.begin(), fields.end(), [&definition](const Field &field) {
-        return field.metric == definition.metric;
+  for (const auto *definition : this->metrics_) {
+    const auto count = [definition](const std::vector<Field> &fields) {
+      return std::count_if(fields.begin(), fields.end(), [definition](const Field &field) {
+        return field.metric_id == definition->id;
       });
     };
     const auto input_count = count(this->input_fields_);
     const auto feature_count = count(this->feature_fields_);
-    ESP_LOGD(TAG, "Found %d %s input and %d feature field(s)", static_cast<int>(input_count), definition.name,
+    ESP_LOGD(TAG, "Metric %u: found %d input and %d feature field(s)", definition->id, static_cast<int>(input_count),
              static_cast<int>(feature_count));
     if (input_count == 0 && feature_count == 0) {
-      ESP_LOGW(TAG, "HID descriptor has no %s field", definition.name);
+      ESP_LOGW(TAG, "HID descriptor has no field for metric %u", definition->id);
       missing_metric = true;
     }
   }
@@ -320,14 +294,14 @@ void USBHIDUPSComponent::publish_report_fields_(const std::vector<Field> &fields
         value |= static_cast<uint32_t>(1) << bit;
     }
     float scaled_value = static_cast<float>(value * std::pow(10.0, field.exponent));
-    for (const auto &definition : METRICS) {
-      if (definition.metric != field.metric)
+    for (const auto *definition : this->metrics_) {
+      if (definition->id != field.metric_id)
         continue;
-      if (definition.maximum > 0.0f)
-        scaled_value = std::min(scaled_value, definition.maximum);
+      if (definition->maximum > 0.0f)
+        scaled_value = std::min(scaled_value, definition->maximum);
       break;
     }
-    this->sensor_callbacks_.call(field.metric, scaled_value);
+    this->sensor_callbacks_.call(field.metric_id, scaled_value);
   }
 }
 
